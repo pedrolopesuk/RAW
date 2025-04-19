@@ -1,0 +1,28 @@
+# Build and artifacts
+build/
+build_x64/
+RAW_artefacts/
+*.sln
+*.vcxproj*
+*.user
+*.obj
+*.lib
+*.exp
+*.pdb
+
+# JUCE CMake-generated internals
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+
+# macOS + Windows cruft
+.DS_Store
+Thumbs.db
+
+# Plugin binaries
+*.vst3
+*.dll
+*.so
+*.component
+*.aaxplugin

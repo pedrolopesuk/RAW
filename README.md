@@ -1,3 +1,1 @@
 # RAW
-
-Analog synth
