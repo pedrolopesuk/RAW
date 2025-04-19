@@ -37,8 +37,8 @@ Here’s a complete and professional `README.md` for your RAW synth plugin proje
 ### 1. Clone the repo
 
 ```bash
-git clone --recurse-submodules https://github.com/yourusername/raw-synth.git
-cd raw-synth
+git clone --recurse-submodules https://github.com/pedrolopesuk/RAW.git
+cd RAW
 ```
 
 > If you forgot `--recurse-submodules`:
@@ -56,7 +56,7 @@ Start Menu → Visual Studio → **x64 Native Tools Command Prompt**
 Then:
 
 ```bash
-cd raw-synth
+cd RAW
 mkdir build_x64
 cd build_x64
 cmake .. -A x64 -DJUCE_ENABLE_MODULE_SOURCE_DISCOVERY=ON
