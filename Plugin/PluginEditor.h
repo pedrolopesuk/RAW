@@ -16,11 +16,13 @@ public:
 private:
     RAWAudioProcessor& processor;
 
-    juce::Slider osc1Slider, osc2Slider, subSlider, noiseSlider;
-    juce::Label osc1Label, osc2Label, subLabel, noiseLabel;
+    juce::Slider osc1Slider, osc2Slider, subSlider, noiseSlider, masterSlider, cutoffSlider, resonanceSlider;
+    juce::Label osc1Label, osc2Label, subLabel, noiseLabel, masterLabel, cutoffLabel, resonanceLabel;
+    
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::unique_ptr<SliderAttachment> osc1Attachment, osc2Attachment, subAttachment, noiseAttachment;
+    std::unique_ptr<SliderAttachment> osc1Attachment, osc2Attachment, subAttachment, noiseAttachment, masterAttachment, cutoffAttachment, resonanceAttachment;
+
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RAWAudioProcessorEditor)
 };

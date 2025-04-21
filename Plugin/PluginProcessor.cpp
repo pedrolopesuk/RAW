@@ -26,6 +26,15 @@ void RAWAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     subOsc.setFrequency(55.0f);
 
     gain.setGainLinear(0.2f);
+
+    filter.reset();
+    filter.setMode(juce::dsp::LadderFilterMode::LPF24);
+    filter.prepare(juce::dsp::ProcessSpec {
+        sampleRate,
+        static_cast<juce::uint32>(samplesPerBlock),
+        static_cast<juce::uint32>(getTotalNumOutputChannels()) // important!
+    });
+
 }
 
 void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -58,6 +67,7 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     float gainOsc2   = *parameters.getRawParameterValue("osc2Gain");
     float gainSub    = *parameters.getRawParameterValue("subGain");
     float gainNoise  = *parameters.getRawParameterValue("noiseGain");
+    float masterGain = *parameters.getRawParameterValue("masterGain");
     
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
@@ -70,13 +80,25 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             float sub = subOsc.renderSample() * gainSub;
             float ns = noise.renderSample() * gainNoise;
     
-            sampleValue = s1 + s2 + sub + ns;
+            float mix = (s1 + s2 + sub + ns) * 0.25f * 0.75f;  // 25% quieter overall
+            sampleValue = mix * (masterGain / 0.4f);        // normalize around 40%
         }
     
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             buffer.setSample(ch, sample, sampleValue);
     }
-}
+
+                // 🧠 Apply the filter to the whole audio buffer after synthesis
+                float cutoff = std::max(20.0f, static_cast<float>(*parameters.getRawParameterValue("cutoff")));
+                float resonance = std::clamp(static_cast<float>(*parameters.getRawParameterValue("resonance")), 0.1f, 1.0f);
+            
+                filter.setCutoffFrequencyHz(cutoff);
+                filter.setResonance(resonance);
+                
+                juce::dsp::AudioBlock<float> block(buffer);
+                juce::dsp::ProcessContextReplacing<float> context(block);
+                filter.process(context);
+    }
 
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
@@ -92,6 +114,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout RAWAudioProcessor::createPar
     params.push_back(std::make_unique<juce::AudioParameterFloat>("osc2Gain", "Osc 2 Gain", 0.0f, 1.0f, 0.25f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("subGain",  "Sub Gain",   0.0f, 1.0f, 0.25f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("noiseGain","Noise Gain", 0.0f, 1.0f, 0.25f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("masterGain", "Master Gain", 0.0f, 1.0f, 0.4f));  // default = 40%
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("cutoff", "Cutoff", juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f, 0.5f), 1000.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("resonance", "Resonance", 0.1f, 1.0f, 0.3f));
+    
+    
 
     return { params.begin(), params.end() };
 }
