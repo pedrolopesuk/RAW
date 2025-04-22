@@ -1,18 +1,7 @@
 #pragma once
 
-#include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_audio_devices/juce_audio_devices.h>
-#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_audio_utils/juce_audio_utils.h>
-#include <juce_core/juce_core.h>
-#include <juce_data_structures/juce_data_structures.h>
 #include <juce_dsp/juce_dsp.h>
-#include <juce_events/juce_events.h>
-#include <juce_graphics/juce_graphics.h>
-#include <juce_gui_basics/juce_gui_basics.h>
-#include <juce_gui_extra/juce_gui_extra.h>
-
 #include "Oscillator.h"
 #include "NoiseOscillator.h"
 
@@ -43,22 +32,24 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override {}
     void setStateInformation(const void* data, int sizeInBytes) override {}
 
-    juce::AudioProcessorValueTreeState& getParameters() { return parameters; }
+    juce::AudioProcessorValueTreeState parameters;
 
 private:
+    juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
     Oscillator osc1, osc2, subOsc;
     NoiseOscillator noise;
+
     juce::dsp::Gain<float> gain;
-
-    int currentMidiNote = -1;
-
-    juce::AudioProcessorValueTreeState parameters;
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-
     juce::dsp::LadderFilter<float> filter;
+    juce::dsp::WaveShaper<float> driveStage;
 
+    juce::ADSR ampEnvelope;
+    juce::ADSR filterEnvelope;
+    juce::ADSR::Parameters ampParams, filterParams;
 
-
+    juce::Array<int> activeNotes;
+    int currentMidiNote = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RAWAudioProcessor)
 };
