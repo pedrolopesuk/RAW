@@ -1,9 +1,10 @@
 #include "Oscillator.h"
+#include <cmath>
 
 void Oscillator::prepare(const juce::dsp::ProcessSpec& spec)
 {
     osc.prepare(spec);
-    osc.initialise([](float x) { return std::sin(x); });
+    rebuildWaveform();
 }
 
 void Oscillator::setFrequency(float freq)
@@ -11,15 +12,25 @@ void Oscillator::setFrequency(float freq)
     osc.setFrequency(freq);
 }
 
-void Oscillator::setWaveform(int type)
+void Oscillator::setHarmonicProfile(const std::vector<float>& partialAmps)
 {
-    osc.initialise([type](float x) {
-        switch (type) {
-            case 0: return std::sin(x);
-            case 1: return x / juce::MathConstants<float>::pi;
-            case 2: return x < 0.0f ? -1.0f : 1.0f;
-            default: return std::sin(x);
+    partials = partialAmps;
+    rebuildWaveform();
+}
+
+void Oscillator::rebuildWaveform()
+{
+    // build one cycle as sum of sin(n·x)*amp[n]
+    osc.initialise([this](float x) {
+        float sum = 0.0f, norm = 0.0f;
+        for (size_t k = 0; k < partials.size(); ++k)
+        {
+            float amp = partials[k];
+            int   n   = int(k) + 1;
+            sum  += amp * std::sin(n * x);
+            norm += amp;
         }
+        return norm > 0.0f ? sum / norm : 0.0f;
     });
 }
 

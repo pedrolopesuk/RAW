@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "Oscillator.h"
 #include "NoiseOscillator.h"
+#include "AnalogADSR.h"
 
 class RAWAudioProcessor : public juce::AudioProcessor
 {
@@ -18,16 +19,16 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "RAW"; }
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    const juce::String getName() const override               { return "RAW"; }
+    bool acceptsMidi() const override                         { return true; }
+    bool producesMidi() const override                        { return false; }
+    double getTailLengthSeconds() const override              { return 0.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int index) override {}
-    const juce::String getProgramName(int index) override { return {}; }
-    void changeProgramName(int index, const juce::String& newName) override {}
+    int getNumPrograms() override                             { return 1; }
+    int getCurrentProgram() override                          { return 0; }
+    void setCurrentProgram(int) override                      {}
+    const juce::String getProgramName(int) override           { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destData) override {}
     void setStateInformation(const void* data, int sizeInBytes) override {}
@@ -37,21 +38,18 @@ public:
 private:
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    Oscillator osc1, osc2, subOsc;
-    NoiseOscillator noise;
-
-    juce::dsp::Gain<float> gain;
+    Oscillator            osc1, osc2, subOsc;
+    NoiseOscillator       noise;
+    juce::dsp::Gain<float>       gain;
     juce::dsp::LadderFilter<float> filter;
-    juce::dsp::WaveShaper<float> driveStage;
+    juce::dsp::WaveShaper<float>   driveStage;
 
-    juce::ADSR ampEnvelope;
-    juce::ADSR filterEnvelope;
-    juce::ADSR::Parameters ampParams, filterParams;
+    AnalogADSR            ampEnvelope;
+    AnalogADSR            filterEnvelope;
 
-    juce::Array<int> monoHeldNotes;
-
-    juce::Array<int> activeNotes;
-    int currentMidiNote = -1;
+    juce::Array<int>      monoHeldNotes;
+    juce::Array<int>      activeNotes;
+    int                   currentMidiNote = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RAWAudioProcessor)
 };
