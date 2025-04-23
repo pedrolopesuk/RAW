@@ -60,6 +60,22 @@ RAWAudioProcessorEditor::RAWAudioProcessorEditor(RAWAudioProcessor& p)
     legatoLabel.setText("Legato Mode", juce::dontSendNotification);
     legatoLabel.attachToComponent(&legatoButton, false);
 
+    osc1WaveLabel.setText("Osc1 Wave", juce::dontSendNotification);
+    osc1WaveBox.addItemList({ "Sine","Tri","Saw","Square","Rich1","Rich2" }, 1);
+    addAndMakeVisible(osc1WaveLabel); addAndMakeVisible(osc1WaveBox);
+
+    osc2WaveLabel.setText("Osc2 Wave", juce::dontSendNotification);
+    osc2WaveBox.addItemList({ "Sine","Tri","Saw","Square","Rich1","Rich2" }, 1);
+    addAndMakeVisible(osc2WaveLabel); addAndMakeVisible(osc2WaveBox);
+
+    subWaveLabel.setText("Sub Wave", juce::dontSendNotification);
+    subWaveBox.addItemList({ "Sine","Tri","Saw","Square","Rich1","Rich2" }, 1);
+    addAndMakeVisible(subWaveLabel); addAndMakeVisible(subWaveBox);
+
+    octaveLabel.setText("Octave", juce::dontSendNotification);
+    octaveBox.addItemList({ "16'","8'","4'","2'" }, 1);
+    addAndMakeVisible(octaveLabel); addAndMakeVisible(octaveBox);
+
     // Add GUI
     addAndMakeVisible(osc1Slider);     addAndMakeVisible(osc1Label);
     addAndMakeVisible(osc2Slider);     addAndMakeVisible(osc2Label);
@@ -111,6 +127,12 @@ RAWAudioProcessorEditor::RAWAudioProcessorEditor(RAWAudioProcessor& p)
     filterTypeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(params, "filterType", filterTypeBox);
     polyModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(params, "polyMode", polyModeBox);
     legatoAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(params, "legato", legatoButton);
+
+    // Attachments for waves & octave
+    osc1WaveAtt = std::make_unique<ComboAttachment>(params, "osc1Wave", osc1WaveBox);
+    osc2WaveAtt = std::make_unique<ComboAttachment>(params, "osc2Wave", osc2WaveBox);
+    subWaveAtt  = std::make_unique<ComboAttachment>(params, "subWave",  subWaveBox);
+    octaveAtt   = std::make_unique<ComboAttachment>(params, "octave",   octaveBox);
 }
 
 void RAWAudioProcessorEditor::paint(juce::Graphics& g)
@@ -156,4 +178,18 @@ void RAWAudioProcessorEditor::resized()
     filterTypeBox.setBounds(820, 50, 100, 25);
     polyModeBox.setBounds(820, 90, 100, 25);
     legatoButton.setBounds(820, 130, 120, 25);
-}
+
+    // Wave & Octave layout
+    osc1WaveBox.setBounds(820, 200, 100, 25);
+    osc1WaveLabel.setBounds(820, 180, 100, 20);
+
+    osc2WaveBox.setBounds(940, 200, 100, 25);
+    osc2WaveLabel.setBounds(940, 180, 100, 20);
+
+    subWaveBox.setBounds(820, 240, 100, 25);
+    subWaveLabel.setBounds(820, 220, 100, 20);
+
+    octaveBox.setBounds(940, 240, 100, 25);
+    octaveLabel.setBounds(940, 220, 100, 20);
+    }
+

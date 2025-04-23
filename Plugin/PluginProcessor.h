@@ -51,5 +51,11 @@ private:
     juce::Array<int>      activeNotes;
     int                   currentMidiNote = -1;
 
+    // waveform & octave controls
+   juce::AudioParameterChoice* osc1WaveParam;
+   juce::AudioParameterChoice* osc2WaveParam;
+   juce::AudioParameterChoice* subWaveParam;
+   juce::AudioParameterChoice* octaveParam;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RAWAudioProcessor)
 };
