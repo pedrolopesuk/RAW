@@ -48,6 +48,8 @@ private:
     juce::ADSR filterEnvelope;
     juce::ADSR::Parameters ampParams, filterParams;
 
+    juce::Array<int> monoHeldNotes;
+
     juce::Array<int> activeNotes;
     int currentMidiNote = -1;
 

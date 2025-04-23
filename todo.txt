@@ -1,0 +1,1 @@
+env amount is weird, adsr is loose

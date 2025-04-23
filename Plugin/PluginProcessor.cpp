@@ -43,6 +43,8 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         {
             if (isMono)
             {
+                monoHeldNotes.addIfNotAlreadyThere(note);
+
                 if (currentMidiNote == -1 || !legato)
                 {
                     ampEnvelope.noteOn();
@@ -79,11 +81,32 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         {
             if (isMono)
             {
+                monoHeldNotes.removeFirstMatchingValue(note);
+
                 if (note == currentMidiNote)
                 {
-                    currentMidiNote = -1;
-                    ampEnvelope.noteOff();
-                    filterEnvelope.noteOff();
+                    if (!monoHeldNotes.isEmpty())
+                    {
+                        int lastHeld = monoHeldNotes.getLast();
+                        currentMidiNote = lastHeld;
+
+                        float freq = juce::MidiMessage::getMidiNoteInHertz(lastHeld);
+                        osc1.setFrequency(freq);
+                        osc2.setFrequency(freq * 1.01f);
+                        subOsc.setFrequency(freq * 0.5f);
+
+                        if (!legato)
+                        {
+                            ampEnvelope.noteOn();
+                            filterEnvelope.noteOn();
+                        }
+                    }
+                    else
+                    {
+                        currentMidiNote = -1;
+                        ampEnvelope.noteOff();
+                        filterEnvelope.noteOff();
+                    }
                 }
             }
             else
@@ -128,6 +151,14 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     filterParams.release = *parameters.getRawParameterValue("filtR");
     filterEnvelope.setParameters(filterParams);
 
+    float cutoff = std::max(20.0f, static_cast<float>(*parameters.getRawParameterValue("cutoff")));
+    float envAmt = *parameters.getRawParameterValue("envAmt"); // 0.0–10.0
+    float rawResonance = *parameters.getRawParameterValue("resonance"); // [0.0–1.0]
+    float mappedResonance = juce::jmap(std::pow(rawResonance, 2.0f), 0.0f, 1.0f, 0.01f, 0.7f);
+    
+
+    juce::dsp::AudioBlock<float> block(buffer);
+
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
         float sampleValue = 0.0f;
@@ -140,28 +171,29 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             float ns = noise.renderSample() * gainNoise;
 
             float mix = (s1 + s2 + sub + ns) * 0.25f * 0.75f;
-            float env = ampEnvelope.getNextSample();
-            sampleValue = mix * env * (masterGain / 0.4f);
+            float ampEnvVal = ampEnvelope.getNextSample();
+            float filtEnvVal = filterEnvelope.getNextSample();
+
+            float modulatedCutoff = std::clamp(
+                cutoff + filtEnvVal * envAmt * 1000.0f,
+                20.0f,
+                20000.0f
+            );
+
+            filter.setCutoffFrequencyHz(modulatedCutoff);
+            sampleValue = mix * ampEnvVal * (masterGain / 0.4f);
         }
 
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             buffer.setSample(ch, sample, sampleValue);
     }
 
-    float cutoff = std::max(20.0f, static_cast<float>(*parameters.getRawParameterValue("cutoff")));
-    float rawResonance = *parameters.getRawParameterValue("resonance");
-    float mappedResonance = std::pow(rawResonance, 1.5f);
-    float envAmt = *parameters.getRawParameterValue("envAmt");
-    float modulatedCutoff = std::clamp(cutoff + filterEnvelope.getNextSample() * envAmt, 20.0f, 20000.0f);
-
-    filter.setCutoffFrequencyHz(modulatedCutoff);
     filter.setResonance(std::clamp(mappedResonance, 0.01f, 1.0f));
     int filterChoice = parameters.getRawParameterValue("filterType")->load();
     filter.setMode(filterChoice == 0
                    ? juce::dsp::LadderFilterMode::LPF12
                    : juce::dsp::LadderFilterMode::LPF24);
 
-    juce::dsp::AudioBlock<float> block(buffer);
     juce::dsp::ProcessContextReplacing<float> context(block);
     filter.process(context);
 
@@ -194,7 +226,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RAWAudioProcessor::createPar
     params.push_back(std::make_unique<juce::AudioParameterFloat>("masterGain", "Master Gain", 0.0f, 1.0f, 0.4f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>("cutoff", "Cutoff", juce::NormalisableRange<float>(20.0f, 20000.0f, 1.0f, 0.5f), 1000.0f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("resonance", "Resonance", 0.1f, 1.0f, 0.3f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("resonance", "Resonance", 0.0f, 1.0f, 0.3f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("drive", "Drive", 0.0f, 1.0f, 0.0f));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>("filterType", "Filter Type", juce::StringArray { "LPF12", "LPF24" }, 1));
@@ -210,7 +242,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RAWAudioProcessor::createPar
     params.push_back(std::make_unique<juce::AudioParameterFloat>("filtD", "Filter Decay",   0.001f, 5.0f, 0.2f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("filtS", "Filter Sustain", 0.0f, 1.0f, 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("filtR", "Filter Release", 0.001f, 5.0f, 0.5f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("envAmt", "Env Amount", -5000.0f, 5000.0f, 1000.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("envAmt", "Env Amount", juce::NormalisableRange<float>(0.0f, 10.0f, 0.01f), 5.0f));
 
     return { params.begin(), params.end() };
 }

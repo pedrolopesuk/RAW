@@ -61,6 +61,7 @@ mkdir build_x64
 cd build_x64
 cmake .. -A x64 -DJUCE_ENABLE_MODULE_SOURCE_DISCOVERY=ON
 cmake --build . --config Release
+cmake --build . --config Debug
 ```
 
 ---
