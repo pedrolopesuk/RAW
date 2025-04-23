@@ -6,7 +6,8 @@
 RAWAudioProcessor::RAWAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "PARAMETERS", createParameterLayout())
-{}
+{
+}
 
 void RAWAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
@@ -17,9 +18,7 @@ void RAWAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     };
 
     osc1.prepare(spec);
-    osc1.setHarmonicProfile({ 1.0f });                   // pure sine
     osc2.prepare(spec);
-    osc2.setHarmonicProfile({ 1.0f, 0.5f, 0.33f, 0.25f }); // saw-like
     subOsc.prepare(spec);
     noise.prepare(spec);
     gain.prepare(spec);
@@ -41,6 +40,7 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     bool isMono = parameters.getRawParameterValue("polyMode")->load() == 0;
     bool legato = parameters.getRawParameterValue("legato")->load();
 
+    // 1) Handle MIDI: update currentMidiNote without calling noteOn/off
     for (const auto metadata : midiMessages)
     {
         auto msg = metadata.getMessage();
@@ -51,33 +51,23 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             if (isMono)
             {
                 monoHeldNotes.addIfNotAlreadyThere(note);
-                if (currentMidiNote < 0 || !legato)
-                {
-                    ampEnvelope.noteOn();
-                    filterEnvelope.noteOn();
-                }
                 currentMidiNote = note;
-                float f = juce::MidiMessage::getMidiNoteInHertz(note);
-                osc1.setFrequency(f);
-                osc2.setFrequency(f * 1.01f);
-                subOsc.setFrequency(f * 0.5f);
+                float freq = juce::MidiMessage::getMidiNoteInHertz(note);
+                osc1.setFrequency(freq);
+                osc2.setFrequency(freq * 1.01f);
+                subOsc.setFrequency(freq * 0.5f);
             }
             else
             {
                 activeNotes.addIfNotAlreadyThere(note);
-                if (activeNotes.size() == 1 || !legato)
-                {
-                    ampEnvelope.noteOn();
-                    filterEnvelope.noteOn();
-                }
-                float f1 = juce::MidiMessage::getMidiNoteInHertz(activeNotes[0]);
-                float f2 = activeNotes.size() > 1
-                           ? juce::MidiMessage::getMidiNoteInHertz(activeNotes[1])
-                           : f1;
-                osc1.setFrequency(f1);
-                osc2.setFrequency(f2 * 1.01f);
-                subOsc.setFrequency(f1 * 0.5f);
                 currentMidiNote = activeNotes.getLast();
+                float freq1 = juce::MidiMessage::getMidiNoteInHertz(activeNotes[0]);
+                float freq2 = activeNotes.size() > 1
+                              ? juce::MidiMessage::getMidiNoteInHertz(activeNotes[1])
+                              : freq1;
+                osc1.setFrequency(freq1);
+                osc2.setFrequency(freq2 * 1.01f);
+                subOsc.setFrequency(freq1 * 0.5f);
             }
         }
         else if (msg.isNoteOff())
@@ -91,21 +81,14 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                     {
                         int last = monoHeldNotes.getLast();
                         currentMidiNote = last;
-                        float f = juce::MidiMessage::getMidiNoteInHertz(last);
-                        osc1.setFrequency(f);
-                        osc2.setFrequency(f * 1.01f);
-                        subOsc.setFrequency(f * 0.5f);
-                        if (!legato)
-                        {
-                            ampEnvelope.noteOn();
-                            filterEnvelope.noteOn();
-                        }
+                        float freq = juce::MidiMessage::getMidiNoteInHertz(last);
+                        osc1.setFrequency(freq);
+                        osc2.setFrequency(freq * 1.01f);
+                        subOsc.setFrequency(freq * 0.5f);
                     }
                     else
                     {
-                        ampEnvelope.noteOff();
-                        filterEnvelope.noteOff();
-                        currentMidiNote = -1; // defer tail handling to envelope
+                        currentMidiNote = -1;
                     }
                 }
             }
@@ -114,25 +97,29 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 activeNotes.removeFirstMatchingValue(note);
                 if (activeNotes.isEmpty())
                 {
-                    ampEnvelope.noteOff();
-                    filterEnvelope.noteOff();
+                    currentMidiNote = -1;
                 }
                 else
                 {
-                    float f1 = juce::MidiMessage::getMidiNoteInHertz(activeNotes[0]);
-                    float f2 = activeNotes.size() > 1
-                               ? juce::MidiMessage::getMidiNoteInHertz(activeNotes[1])
-                               : f1;
-                    osc1.setFrequency(f1);
-                    osc2.setFrequency(f2 * 1.01f);
-                    subOsc.setFrequency(f1 * 0.5f);
                     currentMidiNote = activeNotes.getLast();
+                    float freq1 = juce::MidiMessage::getMidiNoteInHertz(activeNotes[0]);
+                    float freq2 = activeNotes.size() > 1
+                                  ? juce::MidiMessage::getMidiNoteInHertz(activeNotes[1])
+                                  : freq1;
+                    osc1.setFrequency(freq1);
+                    osc2.setFrequency(freq2 * 1.01f);
+                    subOsc.setFrequency(freq1 * 0.5f);
                 }
             }
         }
     }
 
-    // update envelope parameters
+    // 2) Gate logic: drives both envelopes
+    bool gateIsOn = (currentMidiNote >= 0);
+    ampEnvelope.setGate(gateIsOn);
+    filterEnvelope.setGate(gateIsOn);
+
+    // 3) Update ADSR parameters
     ampEnvelope.setParameters(
         *parameters.getRawParameterValue("ampA"),
         *parameters.getRawParameterValue("ampD"),
@@ -146,11 +133,15 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         *parameters.getRawParameterValue("filtR")
     );
 
+    // 4) Per-sample processing
     juce::dsp::AudioBlock<float> block(buffer);
-
     for (int i = 0; i < buffer.getNumSamples(); ++i)
     {
         float out = 0.0f;
+
+        // Fetch envelope values
+        float a = ampEnvelope.getNextSample();
+        float f = filterEnvelope.getNextSample();
 
         if (ampEnvelope.isActive())
         {
@@ -161,10 +152,8 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 noise.renderSample() * *parameters.getRawParameterValue("noiseGain")
             ) * 0.25f * 0.75f;
 
-            float a = ampEnvelope.getNextSample();
-            float f = filterEnvelope.getNextSample();
             float baseCut = std::clamp(static_cast<float>(*parameters.getRawParameterValue("cutoff")), 20.0f, 20000.0f);
-            float amt = *parameters.getRawParameterValue("envAmt");
+            float amt     = *parameters.getRawParameterValue("envAmt");
             filter.setCutoffFrequencyHz(std::clamp(baseCut + f * amt * 1000.0f, 20.0f, 20000.0f));
 
             out = mix * a * (*parameters.getRawParameterValue("masterGain") / 0.4f);
@@ -174,12 +163,11 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             buffer.setSample(ch, i, out);
     }
 
-    // filter + drive
+    // 5) Final filter + drive stage
     {
-        float raw = *parameters.getRawParameterValue("resonance");
-        filter.setResonance(
-            std::clamp(juce::jmap(std::pow(raw, 2.0f), 0.0f, 1.0f, 0.01f, 0.7f), 0.01f, 1.0f)
-        );
+        float rawRes = *parameters.getRawParameterValue("resonance");
+        float mapped = juce::jmap(std::pow(rawRes, 2.0f), 0.0f, 1.0f, 0.01f, 0.7f);
+        filter.setResonance(std::clamp(mapped, 0.01f, 1.0f));
         int mode = parameters.getRawParameterValue("filterType")->load();
         filter.setMode(mode == 1 ? juce::dsp::LadderFilterMode::LPF12
                                  : juce::dsp::LadderFilterMode::LPF24);
@@ -188,9 +176,10 @@ void RAWAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     juce::dsp::ProcessContextReplacing<float> ctx(block);
     filter.process(ctx);
 
-    if (*parameters.getRawParameterValue("drive") > 0.001f)
+    float driveAmt = *parameters.getRawParameterValue("drive");
+    if (driveAmt > 0.001f)
     {
-        block.multiplyBy(1.0f + *parameters.getRawParameterValue("drive") * 4.0f);
+        block.multiplyBy(1.0f + driveAmt * 4.0f);
         driveStage.process(ctx);
     }
 }
@@ -208,42 +197,43 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 juce::AudioProcessorValueTreeState::ParameterLayout RAWAudioProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
     auto makeExp = [](float lo, float hi){
-        return juce::NormalisableRange<float>(
-            lo, hi, [](float start, float end, float value) {
-                return std::exp(std::log(end / start) * value) * start;
-            },
-            [](float start, float end, float value) {
-                return std::log(value / start) / std::log(end / start);
-            }
-        );
+        auto range = juce::NormalisableRange<float>(lo, hi);
+        range.setSkewForCentre(std::sqrt(lo * hi));
+        return range;
     };
 
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("osc1Gain","Osc 1 Gain",0,1,0.25f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("osc2Gain","Osc 2 Gain",0,1,0.25f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("subGain","Sub Gain",0,1,0.25f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("noiseGain","Noise Gain",0,1,0.25f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("masterGain","Master Gain",0,1,0.4f));
+    // Oscillators & gains
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("osc1Gain","Osc 1 Gain",0.0f,1.0f,0.25f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("osc2Gain","Osc 2 Gain",0.0f,1.0f,0.25f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("subGain","Sub Gain",0.0f,1.0f,0.25f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("noiseGain","Noise Gain",0.0f,1.0f,0.25f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("masterGain","Master Gain",0.0f,1.0f,0.4f));
 
+    // Filter & drive
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "cutoff","Cutoff", juce::NormalisableRange<float>(20,20000,1,0.5f), 1000.0f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("resonance","Resonance",0,1,0.3f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("drive","Drive",0,1,0.0f));
+        "cutoff","Cutoff", juce::NormalisableRange<float>(20.0f,20000.0f,1.0f,0.5f), 1000.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("resonance","Resonance",0.0f,1.0f,0.3f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("drive","Drive",0.0f,1.0f,0.0f));
     params.push_back(std::make_unique<juce::AudioParameterChoice>("filterType","Filter Type", juce::StringArray{"LPF12","LPF24"},1));
     params.push_back(std::make_unique<juce::AudioParameterChoice>("polyMode","Voice Mode", juce::StringArray{"Mono","Para"},0));
     params.push_back(std::make_unique<juce::AudioParameterBool>("legato","Legato Mode", true));
 
+    // Amp ADSR
     params.push_back(std::make_unique<juce::AudioParameterFloat>("ampA","Amp Attack", makeExp(0.002f,35.0f),0.01f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("ampD","Amp Decay",  makeExp(0.002f,35.0f),0.10f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("ampS","Amp Sustain", juce::NormalisableRange<float>(0,10,0.01f),1.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("ampS","Amp Sustain", juce::NormalisableRange<float>(0.0f,10.0f),1.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("ampR","Amp Release", makeExp(0.002f,35.0f),0.50f));
 
+    // Filter ADSR
     params.push_back(std::make_unique<juce::AudioParameterFloat>("filtA","Filter Attack", makeExp(0.002f,35.0f),0.01f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("filtD","Filter Decay",  makeExp(0.002f,35.0f),0.20f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("filtS","Filter Sustain", juce::NormalisableRange<float>(0,10,0.01f),0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("filtS","Filter Sustain", juce::NormalisableRange<float>(0.0f,10.0f),0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("filtR","Filter Release", makeExp(0.002f,35.0f),0.50f));
 
-    params.push_back(std::make_unique<juce::AudioParameterFloat>("envAmt","Env Amount", juce::NormalisableRange<float>(0,10,0.01f),5.0f));
+    // Envelope amount
+    params.push_back(std::make_unique<juce::AudioParameterFloat>("envAmt","Env Amount", juce::NormalisableRange<float>(0.0f,10.0f,0.01f),5.0f));
 
     return { params.begin(), params.end() };
 }

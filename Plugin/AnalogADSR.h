@@ -11,12 +11,18 @@ public:
                        float releaseSec)
     {
         sustain = sustainLevel;
-        aCoef = std::exp(-1.0f / (attackSec  * (float)sampleRate));
-        dCoef = std::exp(-1.0f / (decaySec   * (float)sampleRate));
-        rCoef = std::exp(-1.0f / (releaseSec * (float)sampleRate));
+        aCoef   = std::exp(-1.0f / (attackSec  * (float)sampleRate));
+        dCoef   = std::exp(-1.0f / (decaySec   * (float)sampleRate));
+        rCoef   = std::exp(-1.0f / (releaseSec * (float)sampleRate));
     }
-    void noteOn()   { state = State::Attack; }
-    void noteOff()  { state = State::Release; }
+
+    /** Call this once per sample (or block) with true while a key is down. */
+    void setGate(bool g)
+    {
+        if (g && !gate)   { state = State::Attack; env = 0.0f; }
+        if (!g && gate)   { state = State::Release; }
+        gate = g;
+    }
 
     float getNextSample()
     {
@@ -42,11 +48,11 @@ public:
         return env;
     }
 
-    bool isActive() const { return state != State::Idle; }
+    bool isActive() const   { return state != State::Idle; }
 
 private:
     enum class State { Idle, Attack, Decay, Sustain, Release } state{State::Idle};
-    double aCoef = 0.0, dCoef = 0.0, rCoef = 0.0, sustain = 1.0;
-    double sampleRate = 44100.0;
-    float  env = 0.0f;
+    double aCoef=0, dCoef=0, rCoef=0, sustain=1, sampleRate=44100;
+    float  env=0;
+    bool   gate=false;
 };
